@@ -8,12 +8,15 @@ import { getErrorMessage } from "@/lib/errors";
 import { readPage, withParams } from "@/lib/search-params";
 import type { Invoice } from "@/types/api";
 import { useClientOptions } from "@/features/clients/api";
-import { useDeleteInvoice, useInvoices } from "../api";
-import { getPdfLinks, type PdfLinks } from "../pdf-links";
+import { useDeleteInvoice, useInvoices, useMarkPaid, useMarkUnpaid } from "../api";
+import { getPdfLinks } from "../pdf-links";
 import { InvoiceFilters, type InvoiceFilterValues } from "../components/InvoiceFilters";
 import { InvoiceList, type InvoiceAction } from "../components/InvoiceList";
-import { InvoicePreviewDialog } from "../components/InvoicePreviewDialog";
+import { InvoicePreviewDialog, type FilePreview } from "../components/InvoicePreviewDialog";
 import { DeleteInvoiceDialog } from "../components/DeleteInvoiceDialog";
+import { MarkPaidDialog } from "../components/MarkPaidDialog";
+import { MarkUnpaidDialog } from "../components/MarkUnpaidDialog";
+import { formatMonth } from "@/lib/format";
 
 const PAGE_SIZE = 10;
 const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -35,10 +38,14 @@ export default function DashboardPage() {
     const clients = useClientOptions();
     const invoices = useInvoices({ page, limit: PAGE_SIZE, ...filters });
     const deleteInvoice = useDeleteInvoice();
+    const markPaid = useMarkPaid();
+    const markUnpaid = useMarkUnpaid();
 
     const [pending, setPending] = useState<{ id: string; action: InvoiceAction } | null>(null);
-    const [preview, setPreview] = useState<{ invoice: Invoice; links: PdfLinks } | null>(null);
+    const [preview, setPreview] = useState<FilePreview | null>(null);
     const [toDelete, setToDelete] = useState<Invoice | null>(null);
+    const [toMarkPaid, setToMarkPaid] = useState<Invoice | null>(null);
+    const [toMarkUnpaid, setToMarkUnpaid] = useState<Invoice | null>(null);
 
     // After deleting the last invoice of the last page, show the new last page.
     const totalPages = invoices.data?.totalPages ?? 1;
@@ -51,21 +58,62 @@ export default function DashboardPage() {
     }, [invoices.data, page, totalPages, setSearchParams]);
 
     const withLinks = async (invoice: Invoice, action: InvoiceAction) => {
+        const isAdvice = action === "advice-preview" || action === "advice-download";
         setPending({ id: invoice.id, action });
         try {
-            const links = await getPdfLinks(queryClient, invoice);
+            const links = await getPdfLinks(
+                queryClient,
+                invoice,
+                isAdvice ? "paymentAdvice" : "invoice",
+            );
             if (action === "preview") {
-                setPreview({ invoice, links });
+                setPreview({
+                    title: `Invoice #${invoice.invoiceNumber}`,
+                    description: invoice.clientName,
+                    frameTitle: `Invoice #${invoice.invoiceNumber} PDF`,
+                    links,
+                });
+            } else if (action === "advice-preview") {
+                setPreview({
+                    title: `Payment advice · Invoice #${invoice.invoiceNumber}`,
+                    description: `${invoice.clientName} · ${formatMonth(invoice.month)}`,
+                    frameTitle: `Payment advice for invoice #${invoice.invoiceNumber}`,
+                    links,
+                });
             } else {
                 // The link is served as an attachment: the browser downloads it and stays here.
                 window.location.assign(links.downloadUrl);
             }
         } catch (error) {
-            toast.error(getErrorMessage(error, "Could not open the PDF"));
+            toast.error(
+                getErrorMessage(
+                    error,
+                    isAdvice ? "Could not open the payment advice" : "Could not open the PDF",
+                ),
+            );
         } finally {
             setPending(null);
         }
     };
+
+    const confirmMarkPaid = (invoice: Invoice, paymentAdvice?: File) =>
+        markPaid.mutate(
+            { id: invoice.id, paymentAdvice },
+            {
+                onSuccess: () => {
+                    toast.success(`Invoice #${invoice.invoiceNumber} marked as paid`);
+                    setToMarkPaid(null);
+                },
+            },
+        );
+
+    const confirmMarkUnpaid = (invoice: Invoice) =>
+        markUnpaid.mutate(invoice.id, {
+            onSuccess: () => {
+                toast.success(`Invoice #${invoice.invoiceNumber} marked as unpaid`);
+                setToMarkUnpaid(null);
+            },
+        });
 
     const confirmDelete = (invoice: Invoice) =>
         deleteInvoice.mutate(invoice.id, {
@@ -104,6 +152,10 @@ export default function DashboardPage() {
                         onPreview={(invoice) => void withLinks(invoice, "preview")}
                         onDownload={(invoice) => void withLinks(invoice, "download")}
                         onDelete={setToDelete}
+                        onMarkPaid={setToMarkPaid}
+                        onMarkUnpaid={setToMarkUnpaid}
+                        onPreviewAdvice={(invoice) => void withLinks(invoice, "advice-preview")}
+                        onDownloadAdvice={(invoice) => void withLinks(invoice, "advice-download")}
                     />
                 )}
 
@@ -123,6 +175,18 @@ export default function DashboardPage() {
                 isDeleting={deleteInvoice.isPending}
                 onConfirm={confirmDelete}
                 onClose={() => setToDelete(null)}
+            />
+            <MarkPaidDialog
+                invoice={toMarkPaid}
+                isSaving={markPaid.isPending}
+                onConfirm={confirmMarkPaid}
+                onClose={() => setToMarkPaid(null)}
+            />
+            <MarkUnpaidDialog
+                invoice={toMarkUnpaid}
+                isSaving={markUnpaid.isPending}
+                onConfirm={confirmMarkUnpaid}
+                onClose={() => setToMarkUnpaid(null)}
             />
         </div>
     );

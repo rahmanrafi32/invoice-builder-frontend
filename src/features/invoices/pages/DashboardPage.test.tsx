@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import dayjs from "dayjs";
 import { screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { client, invoice, page } from "@/test/fixtures";
@@ -111,11 +112,186 @@ describe("DashboardPage", () => {
         );
         const { user } = renderApp(<DashboardPage />);
 
-        await user.click((await screen.findAllByRole("button", { name: "Delete invoice #1" }))[0]);
+        await user.click(
+            (await screen.findAllByRole("button", { name: "More actions for invoice #1" }))[0],
+        );
+        await user.click(await screen.findByRole("menuitem", { name: "Delete invoice" }));
         const dialog = await screen.findByRole("alertdialog");
         await user.click(within(dialog).getByRole("button", { name: "Confirm Delete" }));
 
         await waitFor(() => expect(deleted).toHaveBeenCalledWith(invoice().id));
         expect(await screen.findByText("Invoice deleted")).toBeInTheDocument();
+    });
+
+    describe("payment", () => {
+        const paidAt = "2026-12-10T09:30:00.000Z";
+        const advice = {
+            previewUrl: "https://api.cloudinary.com/advice?inline",
+            downloadUrl: "https://api.cloudinary.com/advice?attachment=true",
+            expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+        };
+
+        /** Records the multipart body of each mark-paid request. */
+        function mockMarkPaid() {
+            const bodies: (File | null)[] = [];
+            server.use(
+                http.post(`${API}/invoices/:id/payment`, async ({ request }) => {
+                    const isMultipart = request.headers
+                        .get("content-type")
+                        ?.startsWith("multipart/form-data");
+                    const form = isMultipart ? await request.formData() : null;
+                    bodies.push((form?.get("paymentAdvice") as File | null) ?? null);
+                    return HttpResponse.json(invoice({ paidAt }));
+                }),
+            );
+            return bodies;
+        }
+
+        it("shows the payment status of each invoice", async () => {
+            signIn();
+            mockApi([
+                invoice({ dueDate: "2999-01-07" }),
+                invoice({ id: "paid-1", invoiceNumber: 2, paidAt }),
+            ]);
+            renderApp(<DashboardPage />);
+
+            const unpaidRow = (await within(table()).findByText("#1")).closest("tr")!;
+            expect(unpaidRow).toHaveTextContent("Unpaid");
+            const paidRow = within(table()).getByText("#2").closest("tr")!;
+            expect(paidRow).toHaveTextContent("Paid");
+            const paidOn = within(paidRow).getByText(dayjs(paidAt).format("MMM DD, YYYY"));
+            expect(paidOn).toHaveAttribute(
+                "title",
+                `Paid ${dayjs(paidAt).format("MMM D, YYYY, h:mm A")}`,
+            );
+        });
+
+        it("flags unpaid invoices past their due date as overdue", async () => {
+            signIn();
+            mockApi([
+                invoice({ dueDate: "2020-01-07" }),
+                invoice({ id: "x", invoiceNumber: 2, dueDate: "2999-01-07" }),
+            ]);
+            renderApp(<DashboardPage />);
+
+            const overdue = (await within(table()).findByText("#1")).closest("tr")!;
+            expect(overdue).toHaveTextContent("Overdue");
+            expect(within(table()).getByText("#2").closest("tr")).toHaveTextContent("Unpaid");
+        });
+
+        it("marks an invoice as paid with an uploaded payment advice", async () => {
+            signIn();
+            mockApi();
+            const bodies = mockMarkPaid();
+            const { user } = renderApp(<DashboardPage />);
+
+            await user.click(
+                (await screen.findAllByRole("button", { name: "Mark invoice #1 as paid" }))[0],
+            );
+            const dialog = await screen.findByRole("dialog");
+            const file = new File(["%PDF-1.7"], "advice.pdf", { type: "application/pdf" });
+            await user.upload(within(dialog).getByLabelText(/payment advice/i), file);
+            await user.click(
+                within(dialog).getByRole("button", { name: "Upload and mark as paid" }),
+            );
+
+            await waitFor(() => expect(bodies).toHaveLength(1));
+            // jsdom drops the file name on the way to the mock server; the API ignores it anyway.
+            expect(await bodies[0]?.text()).toBe("%PDF-1.7");
+            expect(await screen.findByText("Invoice #1 marked as paid")).toBeInTheDocument();
+            await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+        });
+
+        it("marks an invoice as paid without a payment advice", async () => {
+            signIn();
+            mockApi();
+            const bodies = mockMarkPaid();
+            const { user } = renderApp(<DashboardPage />);
+
+            await user.click(
+                (await screen.findAllByRole("button", { name: "Mark invoice #1 as paid" }))[0],
+            );
+            await user.click(
+                within(await screen.findByRole("dialog")).getByRole("button", {
+                    name: "Mark as paid",
+                }),
+            );
+
+            await waitFor(() => expect(bodies).toEqual([null]));
+        });
+
+        it("refuses files over 10 MB before uploading", async () => {
+            signIn();
+            mockApi();
+            const bodies = mockMarkPaid();
+            const { user } = renderApp(<DashboardPage />);
+
+            await user.click(
+                (await screen.findAllByRole("button", { name: "Mark invoice #1 as paid" }))[0],
+            );
+            const dialog = await screen.findByRole("dialog");
+            const big = new File([new Uint8Array(10 * 1024 * 1024 + 1)], "big.pdf", {
+                type: "application/pdf",
+            });
+            await user.upload(within(dialog).getByLabelText(/payment advice/i), big);
+
+            expect(within(dialog).getByRole("alert")).toHaveTextContent("10 MB or smaller");
+            expect(
+                within(dialog).getByRole("button", { name: "Upload and mark as paid" }),
+            ).toBeDisabled();
+
+            await user.click(within(dialog).getByRole("button", { name: "Remove file" }));
+            expect(within(dialog).getByRole("button", { name: "Mark as paid" })).toBeEnabled();
+            expect(bodies).toHaveLength(0);
+        });
+
+        it("shows the payment advice of a paid invoice", async () => {
+            signIn();
+            mockApi([invoice({ paidAt, paymentAdvice: advice })]);
+            const { user } = renderApp(<DashboardPage />);
+
+            await user.click(
+                (
+                    await screen.findAllByRole("button", {
+                        name: "More actions for invoice #1",
+                    })
+                )[0],
+            );
+            await user.click(await screen.findByRole("menuitem", { name: "View payment advice" }));
+
+            const dialog = await screen.findByRole("dialog");
+            expect(within(dialog).getByTitle("Payment advice for invoice #1")).toHaveAttribute(
+                "src",
+                advice.previewUrl,
+            );
+        });
+
+        it("marks a paid invoice as unpaid after confirmation", async () => {
+            signIn();
+            mockApi([invoice({ paidAt, paymentAdvice: advice })]);
+            const undone = vi.fn();
+            server.use(
+                http.delete(`${API}/invoices/:id/payment`, ({ params }) => {
+                    undone(params.id);
+                    return HttpResponse.json(invoice());
+                }),
+            );
+            const { user } = renderApp(<DashboardPage />);
+
+            await user.click(
+                (
+                    await screen.findAllByRole("button", {
+                        name: "More actions for invoice #1",
+                    })
+                )[0],
+            );
+            await user.click(await screen.findByRole("menuitem", { name: "Mark as unpaid" }));
+            const dialog = await screen.findByRole("alertdialog");
+            expect(dialog).toHaveTextContent("payment advice deleted");
+            await user.click(within(dialog).getByRole("button", { name: "Mark as unpaid" }));
+
+            await waitFor(() => expect(undone).toHaveBeenCalledWith(invoice().id));
+            expect(await screen.findByText("Invoice #1 marked as unpaid")).toBeInTheDocument();
+        });
     });
 });

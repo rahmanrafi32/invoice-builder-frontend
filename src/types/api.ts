@@ -47,6 +47,14 @@ export interface Client {
     updatedAt: string;
 }
 
+/** Signed links to a private file; they stop working at `expiresAt`. */
+export interface FileLinks {
+    previewUrl: string;
+    downloadUrl: string;
+    /** `null` for links that never expire. */
+    expiresAt: string | null;
+}
+
 export interface Invoice {
     id: string;
     invoiceNumber: number;
@@ -66,6 +74,10 @@ export interface Invoice {
     pdfDownloadUrl: string | null;
     /** When the signed PDF links stop working; `null` for links that never expire. */
     pdfUrlExpiresAt: string | null;
+    /** When the invoice was marked as paid; `null` while unpaid. */
+    paidAt: string | null;
+    /** The payment advice uploaded when marking it paid (optional). */
+    paymentAdvice: FileLinks | null;
     createdAt: string;
     updatedAt: string;
 }

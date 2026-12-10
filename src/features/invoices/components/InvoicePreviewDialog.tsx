@@ -7,11 +7,19 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog";
-import type { Invoice } from "@/types/api";
 import type { PdfLinks } from "../pdf-links";
 
+/** A file to show: an invoice PDF or a payment advice. */
+export interface FilePreview {
+    title: string;
+    description: string;
+    /** Accessible name of the embedded document. */
+    frameTitle: string;
+    links: PdfLinks;
+}
+
 interface InvoicePreviewDialogProps {
-    preview: { invoice: Invoice; links: PdfLinks } | null;
+    preview: FilePreview | null;
     onClose(): void;
 }
 
@@ -23,8 +31,8 @@ export function InvoicePreviewDialog({ preview, onClose }: InvoicePreviewDialogP
                     <>
                         <DialogHeader className="flex-row items-center justify-between gap-2 border-b px-4 py-3 pr-12 text-left">
                             <div>
-                                <DialogTitle>Invoice #{preview.invoice.invoiceNumber}</DialogTitle>
-                                <DialogDescription>{preview.invoice.clientName}</DialogDescription>
+                                <DialogTitle>{preview.title}</DialogTitle>
+                                <DialogDescription>{preview.description}</DialogDescription>
                             </div>
                             <div className="flex gap-2">
                                 {/* Mobile browsers often show only the first page of an embedded PDF. */}
@@ -49,7 +57,7 @@ export function InvoicePreviewDialog({ preview, onClose }: InvoicePreviewDialogP
                         <iframe
                             src={preview.links.previewUrl}
                             className="w-full flex-1 rounded-b-lg"
-                            title={`Invoice #${preview.invoice.invoiceNumber} PDF`}
+                            title={preview.frameTitle}
                         />
                     </>
                 )}

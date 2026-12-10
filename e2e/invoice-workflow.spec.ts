@@ -100,7 +100,8 @@ test("register, add a client, generate, preview, download, filter and delete an 
     await expect(row).toBeVisible();
 
     // --- Delete ---
-    await row.getByRole("button", { name: "Delete invoice #1" }).click();
+    await row.getByRole("button", { name: "More actions for invoice #1" }).click();
+    await page.getByRole("menuitem", { name: "Delete invoice" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Confirm Delete" }).click();
     await expect(page.getByText("Invoice deleted")).toBeVisible();
     await expect(page.getByText("No invoices found.").first()).toBeVisible();

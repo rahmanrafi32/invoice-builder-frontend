@@ -28,6 +28,11 @@ export function formatDate(date: string): string {
     return dayjs(date).format("MMM DD, YYYY");
 }
 
+/** ISO timestamp -> `Dec 10, 2026, 3:42 PM` (local time) */
+export function formatDateTime(timestamp: string): string {
+    return dayjs(timestamp).format("MMM D, YYYY, h:mm A");
+}
+
 let currencyOptions: { code: string; label: string }[] | undefined;
 
 /** Every ISO 4217 currency the browser knows, e.g. `{ code: "EUR", label: "EUR - Euro" }`. */

@@ -65,6 +65,8 @@ export const invoice = (overrides: Partial<Invoice> = {}): Invoice => ({
     pdfPreviewUrl: "https://api.cloudinary.com/v1_1/demo/raw/download?inline",
     pdfDownloadUrl: "https://api.cloudinary.com/v1_1/demo/raw/download?attachment=true",
     pdfUrlExpiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+    paidAt: null,
+    paymentAdvice: null,
     createdAt: "2025-04-30T00:00:00.000Z",
     updatedAt: "2025-04-30T00:00:00.000Z",
     ...overrides,

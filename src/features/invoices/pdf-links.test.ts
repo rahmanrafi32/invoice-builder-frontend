@@ -23,6 +23,28 @@ describe("PDF links", () => {
         expect(usableLinks(invoice({ pdfUrlExpiresAt: null }))).not.toBeNull();
     });
 
+    it("returns payment advice links, renewing them like the PDF's", async () => {
+        const advice = {
+            previewUrl: "https://advice/preview",
+            downloadUrl: "https://advice/download",
+            expiresAt: new Date(Date.now() - 1000).toISOString(),
+        };
+        const paid = invoice({ paidAt: "2026-12-10T09:00:00.000Z", paymentAdvice: advice });
+        expect(usableLinks(paid, "paymentAdvice")).toBeNull();
+        expect(usableLinks(invoice(), "paymentAdvice")).toBeNull();
+
+        server.use(
+            http.get(`${API}/invoices/${paid.id}`, () =>
+                HttpResponse.json({
+                    ...paid,
+                    paymentAdvice: { ...advice, expiresAt: invoice().pdfUrlExpiresAt },
+                }),
+            ),
+        );
+        const links = await getPdfLinks(createTestQueryClient(), paid, "paymentAdvice");
+        expect(links).toEqual({ previewUrl: advice.previewUrl, downloadUrl: advice.downloadUrl });
+    });
+
     it("fetches fresh links from the API when the stored ones expired", async () => {
         const stale = invoice({ pdfUrlExpiresAt: new Date(Date.now() - 1000).toISOString() });
         server.use(
