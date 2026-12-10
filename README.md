@@ -87,7 +87,7 @@ src/
 ├── config/               # validated environment
 ├── types/                # API contract types
 └── test/                 # test setup, MSW server, fixtures, render helpers
-e2e/                      # Playwright specs + local stack (backend, Postgres, fake Cloudinary)
+e2e/                      # Playwright config, specs and local stack (backend, Postgres, fake Cloudinary)
 ```
 
 ## How It Works

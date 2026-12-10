@@ -34,7 +34,7 @@ export default defineConfig([
         rules: { "react-refresh/only-export-components": "off" },
     },
     {
-        files: ["e2e/**", "playwright.config.ts", "vite.config.ts"],
+        files: ["e2e/**", "vite.config.ts"],
         languageOptions: { globals: globals.node },
         rules: { "react-hooks/rules-of-hooks": "off", "no-console": "off" },
     },
