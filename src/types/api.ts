@@ -74,7 +74,7 @@ export interface Invoice {
     pdfDownloadUrl: string | null;
     /** When the signed PDF links stop working; `null` for links that never expire. */
     pdfUrlExpiresAt: string | null;
-    /** When the invoice was marked as paid; `null` while unpaid. */
+    /** Date the invoice was paid, `YYYY-MM-DD`; `null` while unpaid. */
     paidAt: string | null;
     /** The payment advice uploaded when marking it paid (optional). */
     paymentAdvice: FileLinks | null;

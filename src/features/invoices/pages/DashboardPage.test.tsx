@@ -124,7 +124,7 @@ describe("DashboardPage", () => {
     });
 
     describe("payment", () => {
-        const paidAt = "2026-12-10T09:30:00.000Z";
+        const paidAt = "2026-12-10";
         const advice = {
             previewUrl: "https://api.cloudinary.com/advice?inline",
             downloadUrl: "https://api.cloudinary.com/advice?attachment=true",
@@ -134,6 +134,7 @@ describe("DashboardPage", () => {
         /** Records the multipart body of each mark-paid request. */
         function mockMarkPaid() {
             const bodies: (File | null)[] = [];
+            const dates: (string | null)[] = [];
             server.use(
                 http.post(`${API}/invoices/:id/payment`, async ({ request }) => {
                     const isMultipart = request.headers
@@ -141,10 +142,11 @@ describe("DashboardPage", () => {
                         ?.startsWith("multipart/form-data");
                     const form = isMultipart ? await request.formData() : null;
                     bodies.push((form?.get("paymentAdvice") as File | null) ?? null);
+                    dates.push((form?.get("paidAt") as string | null) ?? null);
                     return HttpResponse.json(invoice({ paidAt }));
                 }),
             );
-            return bodies;
+            return { bodies, dates };
         }
 
         it("shows the payment status of each invoice", async () => {
@@ -159,11 +161,8 @@ describe("DashboardPage", () => {
             expect(unpaidRow).toHaveTextContent("Unpaid");
             const paidRow = within(table()).getByText("#2").closest("tr")!;
             expect(paidRow).toHaveTextContent("Paid");
-            const paidOn = within(paidRow).getByText(dayjs(paidAt).format("MMM DD, YYYY"));
-            expect(paidOn).toHaveAttribute(
-                "title",
-                `Paid ${dayjs(paidAt).format("MMM D, YYYY, h:mm A")}`,
-            );
+            const paidOn = within(paidRow).getByText("Dec 10, 2026");
+            expect(paidOn).toHaveAttribute("title", "Paid on Dec 10, 2026");
         });
 
         it("flags unpaid invoices past their due date as overdue", async () => {
@@ -182,7 +181,7 @@ describe("DashboardPage", () => {
         it("marks an invoice as paid with an uploaded payment advice", async () => {
             signIn();
             mockApi();
-            const bodies = mockMarkPaid();
+            const { bodies } = mockMarkPaid();
             const { user } = renderApp(<DashboardPage />);
 
             await user.click(
@@ -205,7 +204,7 @@ describe("DashboardPage", () => {
         it("marks an invoice as paid without a payment advice", async () => {
             signIn();
             mockApi();
-            const bodies = mockMarkPaid();
+            const { bodies, dates } = mockMarkPaid();
             const { user } = renderApp(<DashboardPage />);
 
             await user.click(
@@ -218,12 +217,39 @@ describe("DashboardPage", () => {
             );
 
             await waitFor(() => expect(bodies).toEqual([null]));
+            // Defaults to today, in the user's time zone.
+            expect(dates).toEqual([dayjs().format("YYYY-MM-DD")]);
+        });
+
+        it("marks an invoice as paid on a chosen date, but not a future one", async () => {
+            signIn();
+            mockApi();
+            const { dates } = mockMarkPaid();
+            const { user } = renderApp(<DashboardPage />);
+
+            await user.click(
+                (await screen.findAllByRole("button", { name: "Mark invoice #1 as paid" }))[0],
+            );
+            const dialog = await screen.findByRole("dialog");
+            const date = within(dialog).getByLabelText("Payment date");
+            expect(date).toHaveValue(dayjs().format("YYYY-MM-DD"));
+
+            await user.clear(date);
+            await user.type(date, dayjs().add(1, "day").format("YYYY-MM-DD"));
+            expect(within(dialog).getByRole("alert")).toHaveTextContent("cannot be in the future");
+            expect(within(dialog).getByRole("button", { name: "Mark as paid" })).toBeDisabled();
+
+            await user.clear(date);
+            await user.type(date, "2026-12-01");
+            await user.click(within(dialog).getByRole("button", { name: "Mark as paid" }));
+
+            await waitFor(() => expect(dates).toEqual(["2026-12-01"]));
         });
 
         it("refuses files over 10 MB before uploading", async () => {
             signIn();
             mockApi();
-            const bodies = mockMarkPaid();
+            const { bodies } = mockMarkPaid();
             const { user } = renderApp(<DashboardPage />);
 
             await user.click(
