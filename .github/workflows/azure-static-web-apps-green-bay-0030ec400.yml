@@ -9,8 +9,11 @@ on:
         branches:
             - master
 
+# One group per PR, and one per pushed branch. A merged PR's "closed" event
+# reports the base branch as github.ref, so grouping by github.ref put it in the
+# same group as the push to master and it cancelled the production deploy.
 concurrency:
-    group: ${{ github.workflow }}-${{ github.ref }}
+    group: ${{ github.workflow }}-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.ref }}
     cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
