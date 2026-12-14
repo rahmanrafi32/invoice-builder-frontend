@@ -75,16 +75,21 @@ export function useCreateInvoice() {
 /** Marking paid may upload a payment advice (with server-side retries): allow time. */
 const MARK_PAID_TIMEOUT_MS = 120_000;
 
-/** Marks an invoice as paid now, with an optional payment advice file. */
+export interface MarkPaidInput {
+    id: string;
+    /** Payment date, `YYYY-MM-DD`. */
+    paidAt: string;
+    paymentAdvice?: File;
+}
+
+/** Marks an invoice as paid on the given date, with an optional payment advice file. */
 export function useMarkPaid() {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: ({ id, paymentAdvice }: { id: string; paymentAdvice?: File }) => {
-            let body: FormData | undefined;
-            if (paymentAdvice) {
-                body = new FormData();
-                body.append("paymentAdvice", paymentAdvice);
-            }
+        mutationFn: ({ id, paidAt, paymentAdvice }: MarkPaidInput) => {
+            const body = new FormData();
+            body.append("paidAt", paidAt);
+            if (paymentAdvice) body.append("paymentAdvice", paymentAdvice);
             return api
                 .post<Invoice>(`/invoices/${id}/payment`, body, { timeout: MARK_PAID_TIMEOUT_MS })
                 .then((r) => r.data);

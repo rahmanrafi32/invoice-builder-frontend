@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import dayjs from "dayjs";
 import { Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,7 +19,8 @@ import { PAYMENT_ADVICE_ACCEPT, validatePaymentAdvice } from "../payment-advice"
 interface MarkPaidDialogProps {
     invoice: Invoice | null;
     isSaving: boolean;
-    onConfirm(invoice: Invoice, paymentAdvice?: File): void;
+    /** `paidAt` is the chosen payment date, `YYYY-MM-DD`. */
+    onConfirm(invoice: Invoice, paidAt: string, paymentAdvice?: File): void;
     onClose(): void;
 }
 
@@ -26,7 +28,7 @@ export function MarkPaidDialog({ invoice, isSaving, onConfirm, onClose }: MarkPa
     return (
         <Dialog open={invoice !== null} onOpenChange={(open) => !open && !isSaving && onClose()}>
             <DialogContent className="max-w-[90vw] sm:max-w-lg">
-                {/* Keyed by invoice: each opening starts without a file. */}
+                {/* Keyed by invoice: each opening starts at today's date, without a file. */}
                 {invoice && (
                     <MarkPaidForm
                         key={invoice.id}
@@ -48,6 +50,15 @@ function MarkPaidForm({
     onClose,
 }: MarkPaidDialogProps & { invoice: Invoice }) {
     const inputId = useId();
+    const dateId = useId();
+    // Today in the user's time zone; a payment cannot be dated in the future.
+    const [today] = useState(() => dayjs().format("YYYY-MM-DD"));
+    const [paidAt, setPaidAt] = useState(today);
+    const dateError = !paidAt
+        ? "Choose the payment date."
+        : paidAt > today
+          ? "The payment date cannot be in the future."
+          : null;
     const [file, setFile] = useState<File | null>(null);
     const [error, setError] = useState<string | null>(null);
     // Changing the key empties the file input.
@@ -67,16 +78,35 @@ function MarkPaidForm({
             className="grid gap-4"
             onSubmit={(event) => {
                 event.preventDefault();
-                if (!error) onConfirm(invoice, file ?? undefined);
+                if (!error && !dateError) onConfirm(invoice, paidAt, file ?? undefined);
             }}
         >
             <DialogHeader>
                 <DialogTitle>Mark invoice #{invoice.invoiceNumber} as paid?</DialogTitle>
                 <DialogDescription>
-                    {invoice.clientName} &middot; {formatMonth(invoice.month)}. The current date and
-                    time will be saved as the payment date.
+                    {invoice.clientName} &middot; {formatMonth(invoice.month)}
                 </DialogDescription>
             </DialogHeader>
+
+            <div className="grid gap-2">
+                <Label htmlFor={dateId}>Payment date</Label>
+                <Input
+                    id={dateId}
+                    type="date"
+                    value={paidAt}
+                    max={today}
+                    required
+                    disabled={isSaving}
+                    aria-invalid={dateError !== null}
+                    aria-describedby={dateError ? `${dateId}-error` : undefined}
+                    onChange={(event) => setPaidAt(event.target.value)}
+                />
+                {dateError && (
+                    <p id={`${dateId}-error`} className="text-xs text-destructive" role="alert">
+                        {dateError}
+                    </p>
+                )}
+            </div>
 
             <div className="grid gap-2">
                 <Label htmlFor={inputId}>Upload the payment advice? (optional)</Label>
@@ -117,7 +147,7 @@ function MarkPaidForm({
                 <Button type="button" variant="outline" onClick={onClose} disabled={isSaving}>
                     Cancel
                 </Button>
-                <Button type="submit" disabled={isSaving || error !== null}>
+                <Button type="submit" disabled={isSaving || error !== null || dateError !== null}>
                     {isSaving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
                     {file ? "Upload and mark as paid" : "Mark as paid"}
                 </Button>

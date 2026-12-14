@@ -96,9 +96,9 @@ export default function DashboardPage() {
         }
     };
 
-    const confirmMarkPaid = (invoice: Invoice, paymentAdvice?: File) =>
+    const confirmMarkPaid = (invoice: Invoice, paidAt: string, paymentAdvice?: File) =>
         markPaid.mutate(
-            { id: invoice.id, paymentAdvice },
+            { id: invoice.id, paidAt, paymentAdvice },
             {
                 onSuccess: () => {
                     toast.success(`Invoice #${invoice.invoiceNumber} marked as paid`);

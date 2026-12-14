@@ -29,7 +29,7 @@ describe("PDF links", () => {
             downloadUrl: "https://advice/download",
             expiresAt: new Date(Date.now() - 1000).toISOString(),
         };
-        const paid = invoice({ paidAt: "2026-12-10T09:00:00.000Z", paymentAdvice: advice });
+        const paid = invoice({ paidAt: "2026-12-10", paymentAdvice: advice });
         expect(usableLinks(paid, "paymentAdvice")).toBeNull();
         expect(usableLinks(invoice(), "paymentAdvice")).toBeNull();
 

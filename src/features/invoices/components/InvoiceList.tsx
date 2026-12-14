@@ -27,7 +27,7 @@ import {
     TableHeader,
     TableRow,
 } from "@/components/ui/table";
-import { formatCurrency, formatDate, formatDateTime, formatMonth } from "@/lib/format";
+import { formatCurrency, formatDate, formatMonth } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { Invoice } from "@/types/api";
 
@@ -224,10 +224,9 @@ function PaymentStatus({ invoice }: { invoice: Invoice }) {
                     <CircleCheck className="h-3 w-3" aria-hidden />
                     Paid
                 </span>
-                {/* The exact time stays available on hover. */}
                 <time
                     dateTime={invoice.paidAt}
-                    title={`Paid ${formatDateTime(invoice.paidAt)}`}
+                    title={`Paid on ${formatDate(invoice.paidAt)}`}
                     className="text-xs text-muted-foreground whitespace-nowrap"
                 >
                     {formatDate(invoice.paidAt)}
